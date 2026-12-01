@@ -54,43 +54,91 @@ export function compileAutoLisp(g: Geometry): string {
   lines.push('(princ (strcat "AI_CAD_ENTITIES=" (itoa (sslength (ssget "_X")))))', '(princ)');
   return lines.join('\n') + '\n';
 }
-// A fixed script command sequence. Output paths are local Activity argument names.
-export function compileScript(): string {
-  return [
-    'FILEDIA',
-    '0',
-    'CMDDIA',
-    '0',
+// A fixed script command sequence. Output paths are local Activity argument names
+// prefixed with DWGPREFIX so Core Console writes directly into the WorkItem job folder.
+export type ScriptOptions = {
+  enablePdfPlot?: boolean;
+};
+
+export function compileScript(options: ScriptOptions = {}): string {
+  // AutoCAD Core Console (accoreconsole.exe) runs headless without ActiveX/COM
+  // (vlax-get-acad-object returns nil). Use native AutoCAD commands only.
+  // PDF plotting is isolated behind enablePdfPlot until DWG/DXF generation and
+  // seed page setup / PC3 behavior are verified on the target engine.
+  const lines = [
+    '(setvar "FILEDIA" 0)',
+    '(setvar "CMDDIA" 0)',
+    '(setvar "BACKGROUNDPLOT" 0)',
+    '(setvar "EXPERT" 2)',
+    '(setvar "TILEMODE" 1)',
     '(load "design.lsp")',
-    '_.ZOOM',
-    '_E',
-    '_.QSAVE',
-    '_.-SAVEAS',
-    '2013',
-    'design.dxf',
-    '_.-PLOT',
-    '_Y',
-    '',
-    'DWG To PDF.pc3',
-    'ISO full bleed A3 (420.00 x 297.00 MM)',
-    '_M',
-    '_L',
-    '_N',
-    '_E',
-    '_F',
-    '_C',
-    '_Y',
-    'monochrome.ctb',
-    '_Y',
-    '_N',
-    '_N',
-    '_N',
-    'design.pdf',
-    '_N',
-    '_.QSAVE',
-    '',
-  ].join('\n');
+    '(command "_.ZOOM" "_E")',
+    '(command "_.SAVEAS" "2018" (strcat (getvar "DWGPREFIX") "design.dwg"))',
+    '(command "_.DXFOUT" (strcat (getvar "DWGPREFIX") "design.dxf") "_Version" "2018" 16)',
+  ];
+  if (options.enablePdfPlot) {
+    lines.push(
+      '(command "_.-PLOT" "_Y" "Model" "DWG To PDF.pc3" "ISO full bleed A3 (420.00 x 297.00 MM)" "Millimeters" "_Landscape" "_No" "_Extents" "_Fit" "_Center" "_No" "_Yes" "_No" "_No" (strcat (getvar "DWGPREFIX") "design.pdf") "_No" "_Yes")',
+    );
+  }
+  lines.push('(princ "AI_CAD_SCRIPT_DONE")', '(princ)', '');
+  return lines.join('\n');
 }
+
+function hasBalancedParens(source: string): boolean {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let inComment = false;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i]!;
+    if (inComment) {
+      if (ch === '\n') inComment = false;
+      continue;
+    }
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === ';') {
+      inComment = true;
+    } else if (ch === '"') {
+      inString = true;
+    } else if (ch === '(') {
+      depth++;
+    } else if (ch === ')') {
+      depth--;
+      if (depth < 0) return false;
+    }
+  }
+  return !inString && depth === 0;
+}
+
+export function validateCadScripts(lisp: string, script: string): void {
+  if (!lisp.trim() || !hasBalancedParens(lisp))
+    throw new AppError(422, 'INVALID_AUTOLISP', 'Generated AutoLISP has unbalanced syntax.');
+  if (!lisp.includes('AI_CAD_ENTITIES='))
+    throw new AppError(422, 'INVALID_AUTOLISP', 'Generated AutoLISP is missing entity marker.');
+  if (!script.trim() || !hasBalancedParens(script))
+    throw new AppError(422, 'INVALID_SCRIPT', 'Generated bootstrap script has unbalanced syntax.');
+  if (/\b(?:vlax-get-acad-object|vla-[A-Za-z-]+|vl-load-com)\b/i.test(`${lisp}\n${script}`))
+    throw new AppError(
+      422,
+      'UNSUPPORTED_SCRIPT_API',
+      'ActiveX/COM (vla-*/vlax-get-acad-object) is not supported in AutoCAD Core Console.',
+    );
+  for (const required of ['(setvar "FILEDIA" 0)', '(load "design.lsp")', '_.SAVEAS', '_.DXFOUT']) {
+    if (!script.includes(required))
+      throw new AppError(
+        422,
+        'INVALID_SCRIPT',
+        `Bootstrap script is missing required instruction: ${required}`,
+      );
+  }
+}
+
 function pair(code: number, value: string | number): string {
   return `${code}\n${value}\n`;
 }

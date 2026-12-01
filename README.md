@@ -1,14 +1,10 @@
 # AI CAD Studio
 
-Phase 1 foundation for a prompt-to-CAD proof of concept. The planned pipeline is prompt → Gemini → validated geometry JSON → controlled AutoLISP → Autodesk Automation → DWG, DXF, PDF → browser DXF viewer. **CAD generation is not implemented.**
+A constrained prompt-to-CAD proof of concept. Phase 2 supports rectangular plates, circular flanges, and simple rooms. Prompts become structured JSON, deterministic geometry, a local SVG preview, and an AutoLISP script. Mock mode produces a real ASCII DXF fixture. Autodesk-generated DWG, DXF, and PDF require a later live WorkItem verification; no live WorkItem was submitted in Phase 2.
 
-## Requirements
+## Start
 
-- Node.js 22.12+ or 24+ (Node 24 recommended)
-- npm 11
-- No Docker
-
-## Start locally
+Requirements: Node.js 22.12+ or 24+, npm 11. Use npm only.
 
 ```bash
 npm install
@@ -17,7 +13,9 @@ cp frontend/.env.example frontend/.env.local
 npm run dev
 ```
 
-Open http://localhost:3000. The API listens on http://localhost:5000 and binds to loopback for this local demo. Both providers default to mock mode, so credentials are optional for local startup.
+Open http://localhost:3000. Backend: http://localhost:5000. Set `GEMINI_MODE=mock` and `CAD_MODE=mock` in `backend/.env` for a credential-free demo. The backend binds to loopback.
+
+Try the plate example in the app, select **Analyze prompt**, edit width or hole diameter, then select **Generate mock DXF**. The DXF viewer opens the fixture directly. JSON and AutoLISP downloads are available after analysis; mock mode never offers fake DWG or PDF files.
 
 ## Checks
 
@@ -27,17 +25,17 @@ npm run typecheck
 npm run test
 npm run build
 npm run format:check
+npm run smoke  # while both servers run
 ```
 
-Run `npm run smoke` while both servers are running to check the local status routes without contacting providers. `samples/prompts.json` contains a non-executable example for later phases.
+## Live preparation
 
-## Connection endpoints
+Place credentials only in `backend/.env`. `frontend/.env.local` contains only `NEXT_PUBLIC_API_URL`. `npm run setup:aps` prepares a script-only Activity and OSS bucket after you provide a valid licensed blank DWG template and a discovered AutoCAD engine. It does not submit a WorkItem. See [environment setup](docs/ENVIRONMENT_SETUP.md), [APS setup](docs/APS_SETUP.md), and [known limitations](docs/KNOWN_LIMITATIONS.md). Live provider requests and CAD jobs were not executed in Phase 2.
 
-- `GET /api/health`: process and environment status.
-- `GET /api/connections/gemini`: configured mode and credential presence, without a provider call.
-- `POST /api/connections/gemini/test`: explicit live model check when `GEMINI_MODE=live`.
-- `GET /api/connections/aps`: configured mode and credential presence, without a provider call.
-- `POST /api/connections/aps/test`: explicit live OAuth check when `CAD_MODE=live`.
-- `GET /api/aps/engines`: available engines when `CAD_MODE=live`; returns a mock status otherwise.
+## Documentation
 
-Place actual credentials only in `backend/.env`. Never put provider secrets in the frontend. See [environment setup](docs/ENVIRONMENT_SETUP.md), [architecture](docs/ARCHITECTURE.md), and [development workflow](docs/DEVELOPMENT_WORKFLOW.md).
+- [Architecture](docs/ARCHITECTURE.md)
+- [API reference](docs/API_REFERENCE.md)
+- [CAD generation](docs/CAD_GENERATION.md)
+- [Cost estimation](docs/COST_ESTIMATION.md)
+- [Development workflow](docs/DEVELOPMENT_WORKFLOW.md)

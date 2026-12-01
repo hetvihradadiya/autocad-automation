@@ -1,7 +1,14 @@
 [
   {
-    "id": "simple-room-layout",
-    "prompt": "Create a 10 m by 8 m rectangular floor plan with two labeled rooms.",
-    "note": "Documentation sample only. Prompt processing and CAD generation are not implemented."
+    "id": "plate",
+    "prompt": "Create a rectangular mechanical plate of width 200 mm and height 100 mm with four mounting holes of diameter 10 mm. Place each hole centre 15 mm from its nearest two edges. Add a central hole of diameter 40 mm."
+  },
+  {
+    "id": "flange",
+    "prompt": "Create a flange outer diameter 200 mm inner diameter 60 mm bolt circle diameter 140 mm with 6 bolt holes of diameter 12 mm."
+  },
+  {
+    "id": "room",
+    "prompt": "Create a room width 5000 mm length 4000 mm wall thickness 200 mm door width 900 mm door position 1000 mm window width 1200 mm window position 2200 mm."
   }
 ]

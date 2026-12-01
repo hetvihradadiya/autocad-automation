@@ -1,0 +1,27 @@
+{
+  "status": "ready",
+  "designType": "rectangular_plate",
+  "units": "mm",
+  "parameters": {
+    "width": 200,
+    "height": 100,
+    "holeDiameter": 10,
+    "edgeOffset": 15,
+    "centralHoleDiameter": 40,
+    "outerDiameter": null,
+    "innerDiameter": null,
+    "boltCircleDiameter": null,
+    "boltHoleCount": null,
+    "boltHoleDiameter": null,
+    "length": null,
+    "wallThickness": null,
+    "doorWidth": null,
+    "doorPosition": null,
+    "windowWidth": null,
+    "windowPosition": null
+  },
+  "missingFields": [],
+  "clarificationQuestion": null,
+  "warnings": ["Mock extraction uses a small set of prompt patterns; review all parameters."],
+  "requestedFormats": ["dwg", "dxf", "pdf"]
+}

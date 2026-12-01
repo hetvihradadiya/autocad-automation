@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mockAnalysis } from './analyze.js';
 import { buildGeometry } from './geometry.js';
-import { compileAutoLisp, compileMockDxf } from './compiler.js';
+import { compileAutoLisp, compileMockDxf, compileScript, validateCadScripts } from './compiler.js';
 import { AppError } from '../../utils/errors.js';
 
 describe('CAD geometry', () => {
@@ -46,5 +46,28 @@ describe('CAD geometry', () => {
     const g = buildGeometry(a);
     expect(g.entities.some((e) => e.kind === 'line' && e.layer === 'WINDOWS')).toBe(true);
     expect(g.entities.some((e) => e.kind === 'arc' && e.layer === 'DOORS')).toBe(true);
+  });
+
+  it('compiles Core Console scripts without ActiveX and validates all design types', () => {
+    const script = compileScript();
+    expect(script).toContain('_.SAVEAS');
+    expect(script).toContain('_.DXFOUT');
+    expect(script).not.toContain('vlax-get-acad-object');
+    expect(script).not.toContain('vla-');
+    expect(script).not.toContain('_.-PLOT');
+
+    const prompts = [
+      'Create a rectangular mechanical plate of width 200 mm and height 100 mm with four mounting holes of diameter 10 mm. Place each hole centre 15 mm from its nearest two edges. Add a central hole of diameter 40 mm.',
+      'flange outer diameter 200 mm inner diameter 60 mm bolt circle diameter 140 mm with 6 bolt holes of diameter 12 mm',
+      'room width 5000 mm length 4000 mm wall thickness 200 mm door width 900 mm door position 1000 mm window width 1200 mm window position 2200 mm',
+    ];
+    for (const prompt of prompts) {
+      const g = buildGeometry(mockAnalysis(prompt));
+      expect(() => validateCadScripts(compileAutoLisp(g), script)).not.toThrow();
+    }
+    expect(() => validateCadScripts('(princ "AI_CAD_ENTITIES=0")', '(vla-SaveAs doc)')).toThrow(
+      AppError,
+    );
+    expect(() => validateCadScripts('(princ "AI_CAD_ENTITIES=0"', script)).toThrow(AppError);
   });
 });

@@ -1,5 +1,4 @@
 import { GoogleGenAI } from '@google/genai';
-import { z } from 'zod';
 import {
   analysisSchema,
   emptyParameters,
@@ -9,6 +8,7 @@ import {
 } from '@ai-cad/shared';
 import type { AppEnv } from '../../config/env.js';
 import { AppError, isTimeout, upstreamStatus } from '../../utils/errors.js';
+import { FREE_TIER_CANDIDATES } from '../gemini.js';
 
 export type Usage = { inputTokens: number; outputTokens: number; mode: 'mock' | 'live' };
 function measure(prompt: string, expressions: string[]): number | null {
@@ -24,6 +24,9 @@ function measure(prompt: string, expressions: string[]): number | null {
     }
   }
   return null;
+}
+function millimetres(value: string, unit?: string): number {
+  return Number(value) * (unit === 'm' ? 1000 : unit === 'cm' ? 10 : 1);
 }
 export function mockAnalysis(prompt: string): Analysis {
   const text = prompt.toLowerCase();
@@ -70,7 +73,31 @@ export function mockAnalysis(prompt: string): Analysis {
     p.doorPosition = measure(text, ['door position']);
     p.windowWidth = measure(text, ['window width']);
     p.windowPosition = measure(text, ['window position']);
+    const dimensions = text.match(
+      /(?:external dimensions?\s*)?(\d+(?:\.\d+)?)\s*(mm|cm|m)\s*(?:by|x|×)\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)/,
+    );
+    if (dimensions) {
+      p.width ??= millimetres(dimensions[1]!, dimensions[2]);
+      p.length ??= millimetres(dimensions[3]!, dimensions[4]);
+    }
+    const wall = text.match(/(\d+(?:\.\d+)?)\s*(mm|cm|m)\s*thick\s+walls?/);
+    if (wall) p.wallThickness ??= millimetres(wall[1]!, wall[2]);
+    const door = text.match(/(\d+(?:\.\d+)?)\s*(mm|cm|m)\s*(?:entrance\s+)?doors?/);
+    if (door) p.doorWidth ??= millimetres(door[1]!, door[2]);
+    const window = text.match(/(\d+(?:\.\d+)?)\s*(mm|cm|m)\s*windows?/);
+    if (window) p.windowWidth ??= millimetres(window[1]!, window[2]);
+    if (
+      p.width !== null &&
+      p.doorWidth !== null &&
+      /\b(?:centred|centered)\b[^.]*\b(?:door|south wall)\b|\bdoor\b[^.]*\b(?:centred|centered)\b/.test(
+        text,
+      )
+    )
+      p.doorPosition ??= (p.width - p.doorWidth) / 2;
   }
+  const multipleWindows =
+    type === 'architectural_room' && /\b(?:two|2)\s+(?:equally\s+spaced\s+)?windows?\b/.test(text);
+  if (multipleWindows) p.windowPosition = null;
   const missing = type ? requiredFields[type].filter((k) => p[k] === null) : [];
   return analysisSchema.parse({
     status: !type ? 'unsupported' : missing.length ? 'clarification_required' : 'ready',
@@ -78,9 +105,18 @@ export function mockAnalysis(prompt: string): Analysis {
     units: 'mm',
     parameters: p,
     missingFields: missing,
-    clarificationQuestion: missing.length ? `Specify ${missing.join(', ')} in millimetres.` : null,
+    clarificationQuestion: multipleWindows
+      ? 'This simple room model supports one north-wall window. Specify one window position in millimetres, or revise the design request.'
+      : missing.length
+        ? `Specify ${missing.join(', ')} in millimetres.`
+        : null,
     warnings: type
-      ? ['Mock extraction uses a small set of prompt patterns; review all parameters.']
+      ? [
+          'Mock extraction uses a small set of prompt patterns; review all parameters.',
+          ...(multipleWindows
+            ? ['Two windows cannot be represented by the current room model.']
+            : []),
+        ]
       : ['Only rectangular plates, circular flanges, and simple rooms are supported.'],
     requestedFormats: ['dwg', 'dxf', 'pdf'],
   });
@@ -106,7 +142,48 @@ export class CadAnalyzer {
       apiKey: this.env.GEMINI_API_KEY,
       httpOptions: { timeout: 15000 },
     });
-    const schema = z.toJSONSchema(analysisSchema);
+    // Keep the provider schema to Gemini's documented JSON Schema subset.
+    // The Zod schema independently validates every parsed response below.
+    const nullableNumber = { anyOf: [{ type: 'number' }, { type: 'null' }] };
+    const nullableInteger = { anyOf: [{ type: 'integer' }, { type: 'null' }] };
+    const keys = Object.keys(emptyParameters);
+    const schema = {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['ready', 'clarification_required', 'unsupported'] },
+        designType: {
+          anyOf: [
+            {
+              type: 'string',
+              enum: ['rectangular_plate', 'circular_flange', 'architectural_room'],
+            },
+            { type: 'null' },
+          ],
+        },
+        units: { type: 'string', enum: ['mm'] },
+        parameters: {
+          type: 'object',
+          properties: Object.fromEntries(
+            keys.map((k) => [k, k === 'boltHoleCount' ? nullableInteger : nullableNumber]),
+          ),
+          required: keys,
+        },
+        missingFields: { type: 'array', items: { type: 'string' } },
+        clarificationQuestion: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+        warnings: { type: 'array', items: { type: 'string' } },
+        requestedFormats: { type: 'array', items: { type: 'string', enum: ['dwg', 'dxf', 'pdf'] } },
+      },
+      required: [
+        'status',
+        'designType',
+        'units',
+        'parameters',
+        'missingFields',
+        'clarificationQuestion',
+        'warnings',
+        'requestedFormats',
+      ],
+    };
     try {
       const result = await ai.models.generateContent({
         model: this.env.GEMINI_MODEL,
@@ -165,12 +242,36 @@ export class CadAnalyzer {
         throw new AppError(429, 'GEMINI_RATE_LIMITED', 'Gemini quota or rate limit was reached.');
       if (status === 401 || status === 403)
         throw new AppError(502, 'GEMINI_AUTH_ERROR', 'Gemini rejected the configured credentials.');
-      if (status === 404 || status === 400)
+      if (
+        status === 404 ||
+        (status === 400 &&
+          error instanceof Error &&
+          /model|not found|unsupported/i.test(error.message))
+      ) {
+        const options: string[] = [];
+        let checked = false;
+        try {
+          const models = await ai.models.list();
+          for await (const model of models) {
+            const name = model.name?.replace(/^models\//, '');
+            if (name && FREE_TIER_CANDIDATES.includes(name)) options.push(name);
+          }
+          checked = true;
+        } catch {
+          /* Model listing is advisory. */
+        }
         throw new AppError(
           422,
           'GEMINI_MODEL_UNAVAILABLE',
-          'The configured Gemini model is unavailable; test the connection for free-tier options.',
+          'The configured Gemini model is unavailable for this project.',
+          {
+            configuredModel: this.env.GEMINI_MODEL,
+            availableFreeTierOptions: options,
+            availabilityChecked: checked,
+            documentedFreeTierCandidates: FREE_TIER_CANDIDATES,
+          },
         );
+      }
       if (isTimeout(error)) throw new AppError(504, 'GEMINI_TIMEOUT', 'Gemini analysis timed out.');
       throw new AppError(502, 'GEMINI_UNAVAILABLE', 'Gemini analysis failed.');
     }

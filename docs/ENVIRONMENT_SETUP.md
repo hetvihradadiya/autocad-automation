@@ -1,9 +1,9 @@
 # Environment setup
 
-Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env.local`. Both actual files are ignored by Git. The frontend needs only `NEXT_PUBLIC_API_URL`; never put Gemini or APS secrets there.
+Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env.local`. Both actual files are ignored. Keep Gemini and APS secrets in the backend file only. The frontend needs `NEXT_PUBLIC_API_URL=http://localhost:5000/api`.
 
-Mock mode is the default. To prepare a Gemini live test, set `GEMINI_API_KEY`, `GEMINI_MODEL`, and `GEMINI_MODE=live` in `backend/.env`. The model remains exactly the configured model; the service never falls back to a paid model. Google lists `gemini-3.5-flash-lite` with free-tier input and output, subject to account-specific availability and limits. Only an explicit POST to `/api/connections/gemini/test` contacts Gemini.
+Use `GEMINI_MODE=mock` and `CAD_MODE=mock` for the credential-free demonstration. Mock analysis uses constrained patterns; review its extracted parameters. `GEMINI_MODE=live` permits prompt analysis with the configured `GEMINI_MODEL` and `GEMINI_API_KEY`. The model is never switched silently. Explicit connection tests remain separate POST routes.
 
-To prepare APS, set `APS_CLIENT_ID`, `APS_CLIENT_SECRET`, and `CAD_MODE=live` in `backend/.env`. APS uses a two-legged OAuth token with `code:all` for the read-only engines endpoint. An explicit POST to `/api/connections/aps/test` requests a token. `GET /api/aps/engines` also contacts APS in live mode. No WorkItems exist in Phase 1, and `APS_ALLOW_LIVE_GENERATION=false` remains the default.
+For APS preparation, set `APS_CLIENT_ID` and `APS_CLIENT_SECRET`. Leave `APS_BUCKET_KEY`, `APS_ENGINE_ID`, `APS_ACTIVITY_ID`, and `APS_INPUT_TEMPLATE_PATH` blank for initial setup. Optionally set `APS_NICKNAME` before creating Automation data. `npm run setup:aps` reports the bucket, engine, and Activity ID to copy into the matching `.env` fields. It creates no WorkItem. Before live generation, set `APS_INPUT_TEMPLATE_PATH` to the path of an existing licensed blank DWG; a word such as `licensed` is not a file path.
 
-The APS pricing and currency variables are placeholders for future planning, not a billing guarantee. Check current provider pricing and account quotas before any later live CAD work.
+Live generation additionally requires `CAD_MODE=live` and `APS_ALLOW_LIVE_GENERATION=true`; each request must include a user confirmation. Leave the latter false until Phase 3 approval. `APS_MAX_LIVE_JOBS` is a persistent cap, including ambiguous attempts. Prices and exchange rates in `.env` are editable planning references, not verified account prices.

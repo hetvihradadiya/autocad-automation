@@ -8,10 +8,31 @@ const tokenSchema = z.object({
   expires_in: z.number().positive(),
 });
 
-const enginesSchema = z.object({
-  data: z.array(z.string()),
-  paginationToken: z.string().optional(),
-});
+const engineItemSchema = z.union([
+  z.string().min(1),
+  z.object({ id: z.string().min(1) }),
+  z.object({ name: z.string().min(1) }),
+]);
+const enginePageSchema = z.union([
+  z.object({ data: z.array(engineItemSchema), paginationToken: z.string().nullish() }),
+  z.array(engineItemSchema),
+]);
+function safeResponseShape(value: unknown): Record<string, unknown> {
+  if (Array.isArray(value)) return { kind: 'array', firstItemKind: typeof value[0] };
+  if (typeof value !== 'object' || value === null) return { kind: typeof value };
+  const record = value as Record<string, unknown>;
+  const data = record.data;
+  return {
+    kind: 'object',
+    keys: Object.keys(record).slice(0, 12),
+    dataKind: Array.isArray(data) ? 'array' : typeof data,
+    firstItemKind: Array.isArray(data) ? typeof data[0] : undefined,
+    firstItemKeys:
+      Array.isArray(data) && typeof data[0] === 'object' && data[0] !== null
+        ? Object.keys(data[0] as Record<string, unknown>).slice(0, 12)
+        : undefined,
+  };
+}
 
 type Token = { value: string; expiresAt: number };
 
@@ -89,12 +110,23 @@ export class ApsService {
         throw this.mapError(error, 'engines');
       }
       if (!response.ok) throw this.mapResponse(response.status, 'engines');
-      const parsed = enginesSchema.safeParse(await this.readJson(response, 'engines'));
+      const raw = await this.readJson(response, 'engines');
+      const parsed = enginePageSchema.safeParse(raw);
       if (!parsed.success) {
-        throw new AppError(502, 'APS_BAD_RESPONSE', 'APS returned an invalid engines response.');
+        throw new AppError(
+          502,
+          'APS_BAD_RESPONSE',
+          'APS returned an unsupported engines response shape.',
+          safeResponseShape(raw),
+        );
       }
-      engines.push(...parsed.data.data);
-      page = parsed.data.paginationToken ?? '';
+      const items = Array.isArray(parsed.data) ? parsed.data : parsed.data.data;
+      engines.push(
+        ...items.map((item) =>
+          typeof item === 'string' ? item : 'id' in item ? item.id : item.name,
+        ),
+      );
+      page = Array.isArray(parsed.data) ? '' : (parsed.data.paginationToken ?? '');
       if (!page) {
         return {
           mode: 'live',
@@ -110,7 +142,8 @@ export class ApsService {
     );
   }
 
-  private async getAccessToken(): Promise<string> {
+  async getAccessToken(): Promise<string> {
+    this.requireLive();
     if (this.token && this.token.expiresAt > Date.now()) return this.token.value;
     if (!this.pendingToken) {
       this.pendingToken = this.fetchToken().finally(() => {
@@ -125,7 +158,10 @@ export class ApsService {
     const authorization = Buffer.from(
       `${this.env.APS_CLIENT_ID}:${this.env.APS_CLIENT_SECRET}`,
     ).toString('base64');
-    const body = new URLSearchParams({ grant_type: 'client_credentials', scope: 'code:all' });
+    const body = new URLSearchParams({
+      grant_type: 'client_credentials',
+      scope: 'code:all data:read data:write data:create bucket:create bucket:read',
+    });
 
     let response: globalThis.Response;
     try {
