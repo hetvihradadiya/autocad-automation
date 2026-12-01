@@ -4,7 +4,7 @@ import { logger } from './utils/logger.js';
 
 const env = readEnv();
 const app = createApp(env);
-const server = app.listen(env.PORT, () => {
+const server = app.listen(env.PORT, '127.0.0.1', () => {
   logger.info({ port: env.PORT, mode: env.NODE_ENV }, 'backend listening');
 });
 

@@ -17,7 +17,7 @@ cp frontend/.env.example frontend/.env.local
 npm run dev
 ```
 
-Open http://localhost:3000. The API listens on http://localhost:5000. Both providers default to mock mode, so credentials are optional for local startup.
+Open http://localhost:3000. The API listens on http://localhost:5000 and binds to loopback for this local demo. Both providers default to mock mode, so credentials are optional for local startup.
 
 ## Checks
 

@@ -24,8 +24,8 @@ export async function getSystemStatus(): Promise<SystemStatus> {
       throw new Error('Invalid health response');
     }
     const [gemini, aps] = await Promise.all([
-      readEndpoint('/connections/gemini'),
-      readEndpoint('/connections/aps'),
+      readEndpoint('/connections/gemini').catch(() => null),
+      readEndpoint('/connections/aps').catch(() => null),
     ]);
     const parseConnection = (value: unknown): ConnectionStatus | null => {
       if (!value || typeof value !== 'object' || !('data' in value)) return null;

@@ -2,8 +2,9 @@ import type { ConnectionStatus } from '@ai-cad/shared';
 import type { SystemStatus } from '@/lib/api';
 import { Badge } from './ui/badge';
 
-function description(connection: ConnectionStatus | null): string {
-  if (!connection) return 'Backend unavailable';
+function description(connection: ConnectionStatus | null, api: SystemStatus['api']): string {
+  if (!connection)
+    return api === 'online' ? 'Connection status unavailable' : 'Backend unavailable';
   return connection.message;
 }
 
@@ -25,13 +26,13 @@ export function ConnectionPanel({ status }: { status: SystemStatus }) {
     {
       name: 'Gemini',
       state: status.gemini?.status ?? 'unknown',
-      detail: description(status.gemini),
+      detail: description(status.gemini, status.api),
       tone: tone(status.gemini),
     },
     {
       name: 'Autodesk APS',
       state: status.aps?.status ?? 'unknown',
-      detail: description(status.aps),
+      detail: description(status.aps, status.api),
       tone: tone(status.aps),
     },
   ];
