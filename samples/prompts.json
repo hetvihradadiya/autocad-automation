@@ -1,0 +1,7 @@
+[
+  {
+    "id": "simple-room-layout",
+    "prompt": "Create a 10 m by 8 m rectangular floor plan with two labeled rooms.",
+    "note": "Documentation sample only. Prompt processing and CAD generation are not implemented."
+  }
+]
