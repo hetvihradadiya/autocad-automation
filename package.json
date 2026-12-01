@@ -21,6 +21,7 @@
     "typecheck": "npm run build -w @ai-cad/shared && npm run typecheck --workspaces --if-present",
     "test": "npm run test -w @ai-cad/backend",
     "smoke": "node scripts/check-local.mjs",
+    "setup:aps": "npm run build -w @ai-cad/shared && npm run build -w @ai-cad/backend && node scripts/setup-aps.mjs",
     "prepare": "husky"
   },
   "lint-staged": {

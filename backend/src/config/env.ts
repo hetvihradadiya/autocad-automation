@@ -19,12 +19,21 @@ export const envSchema = z.object({
     .regex(/^[a-z]+(?:-[a-z]+)*$/)
     .default('us-east'),
   APS_BUCKET_KEY: z.string().default(''),
+  APS_NICKNAME: z.string().default(''),
   APS_ENGINE_ID: z.string().default(''),
   APS_ACTIVITY_ID: z.string().default(''),
   APS_INPUT_TEMPLATE_PATH: z.string().default(''),
   CAD_MODE: z.enum(['mock', 'live']).default('mock'),
   APS_MAX_LIVE_JOBS: z.coerce.number().int().min(1).default(1),
   APS_ALLOW_LIVE_GENERATION: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  APS_ENABLE_PDF_PLOT: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  APS_ENABLE_ADSK_DEBUG: z
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),

@@ -22,3 +22,4 @@ export type ApiFailure = {
   error: { code: string; message: string; details?: unknown };
   requestId: string;
 };
+export * from './cad.js';

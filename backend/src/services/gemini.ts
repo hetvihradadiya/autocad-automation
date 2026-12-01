@@ -5,7 +5,7 @@ import { AppError, isTimeout, upstreamStatus } from '../utils/errors.js';
 
 // These model IDs have documented free-tier input and output pricing. Availability
 // still depends on the user's project and must be checked with the provider.
-const FREE_TIER_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+export const FREE_TIER_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
 export class GeminiService {
   constructor(private readonly env: AppEnv) {}

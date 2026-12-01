@@ -45,3 +45,36 @@ describe('APS connection service', () => {
     expect(fakeFetch).not.toHaveBeenCalled();
   });
 });
+
+describe('APS engine response compatibility', () => {
+  it('accepts nullable pagination tokens and engine records', async () => {
+    const fakeFetch = vi.fn(async (url: string | URL) => {
+      if (String(url).includes('/authentication/v2/token'))
+        return Response.json({ access_token: 'test-token', expires_in: 3600 });
+      return Response.json({
+        data: [{ id: 'Autodesk.AutoCAD+24_3' }, { name: 'Autodesk.Revit+2026' }],
+        paginationToken: null,
+      });
+    });
+    vi.stubGlobal('fetch', fakeFetch);
+    const service = new ApsService(
+      parseEnv({ CAD_MODE: 'live', APS_CLIENT_ID: 'id', APS_CLIENT_SECRET: 'secret' }),
+    );
+    expect((await service.listEngines()).autoCadEngines).toEqual(['Autodesk.AutoCAD+24_3']);
+  });
+  it('returns only structural diagnostics for an unknown response', async () => {
+    const fakeFetch = vi.fn(async (url: string | URL) =>
+      String(url).includes('/authentication/v2/token')
+        ? Response.json({ access_token: 'test-token', expires_in: 3600 })
+        : Response.json({ data: { unexpected: 'never expose this value' }, paginationToken: null }),
+    );
+    vi.stubGlobal('fetch', fakeFetch);
+    const service = new ApsService(
+      parseEnv({ CAD_MODE: 'live', APS_CLIENT_ID: 'id', APS_CLIENT_SECRET: 'secret' }),
+    );
+    await expect(service.listEngines()).rejects.toMatchObject({
+      code: 'APS_BAD_RESPONSE',
+      details: { dataKind: 'object' },
+    });
+  });
+});

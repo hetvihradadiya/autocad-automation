@@ -10,8 +10,10 @@ import { connectionRoutes } from './modules/connections/routes.js';
 import { apsRoutes } from './modules/aps/routes.js';
 import { GeminiService } from './services/gemini.js';
 import { ApsService } from './services/aps.js';
+import { CadStore } from './services/cad/store.js';
+import { designRoutes, jobRoutes, usageRoutes } from './modules/designs/routes.js';
 
-export function createApp(env: AppEnv = readEnv()) {
+export function createApp(env: AppEnv = readEnv(), store = new CadStore()) {
   const app = express();
   const gemini = new GeminiService(env);
   const aps = new ApsService(env);
@@ -25,6 +27,9 @@ export function createApp(env: AppEnv = readEnv()) {
   app.use('/api/health', healthRoutes(env));
   app.use('/api/connections', connectionRoutes(gemini, aps));
   app.use('/api/aps', apsRoutes(aps));
+  app.use('/api/designs', designRoutes(env, store));
+  app.use('/api/jobs', jobRoutes(env, store));
+  app.use('/api/usage', usageRoutes(env, store));
 
   app.use(notFound);
   app.use(errorHandler);
