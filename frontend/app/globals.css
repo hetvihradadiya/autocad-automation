@@ -1,0 +1,35 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f5f6f7;
+  color: #182126;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.cad-grid {
+  background-color: #17232b;
+  background-image:
+    linear-gradient(rgba(182, 210, 217, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(182, 210, 217, 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.cad-grid::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(182, 210, 217, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(182, 210, 217, 0.1) 1px, transparent 1px);
+  background-size: 120px 120px;
+  pointer-events: none;
+}

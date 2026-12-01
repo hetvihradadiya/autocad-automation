@@ -1,0 +1,55 @@
+{
+  "name": "ai-cad-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI CAD Studio proof-of-concept foundation",
+  "packageManager": "npm@11.19.0",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
+  "workspaces": [
+    "frontend",
+    "backend",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @ai-cad/shared && concurrently -k -n frontend,backend \"npm run dev -w @ai-cad/frontend\" \"npm run dev -w @ai-cad/backend\"",
+    "build": "npm run build -w @ai-cad/shared && npm run build -w @ai-cad/backend && npm run build -w @ai-cad/frontend",
+    "lint": "eslint scripts && npm run lint --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run build -w @ai-cad/shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run test -w @ai-cad/backend",
+    "smoke": "node scripts/check-local.mjs",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "frontend/**/*.{js,mjs,ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "backend/**/*.{js,mjs,ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "scripts/**/*.mjs": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "packages/**/*.{js,mjs,ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,css,md}": "prettier --write"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^9.2.1",
+    "eslint": "^10.16.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

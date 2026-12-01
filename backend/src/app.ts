@@ -1,0 +1,32 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import type { AppEnv } from './config/env.js';
+import { readEnv } from './config/env.js';
+import { requestId } from './middleware/request-id.js';
+import { errorHandler, notFound } from './middleware/error-handler.js';
+import { healthRoutes } from './modules/health/routes.js';
+import { connectionRoutes } from './modules/connections/routes.js';
+import { apsRoutes } from './modules/aps/routes.js';
+import { GeminiService } from './services/gemini.js';
+import { ApsService } from './services/aps.js';
+
+export function createApp(env: AppEnv = readEnv()) {
+  const app = express();
+  const gemini = new GeminiService(env);
+  const aps = new ApsService(env);
+
+  app.disable('x-powered-by');
+  app.use(requestId);
+  app.use(helmet());
+  app.use(cors({ origin: env.FRONTEND_URL }));
+  app.use(express.json({ limit: '32kb' }));
+
+  app.use('/api/health', healthRoutes(env));
+  app.use('/api/connections', connectionRoutes(gemini, aps));
+  app.use('/api/aps', apsRoutes(aps));
+
+  app.use(notFound);
+  app.use(errorHandler);
+  return app;
+}
