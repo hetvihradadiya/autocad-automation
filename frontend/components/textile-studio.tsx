@@ -1,8 +1,9 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { validateTextile, type TextileDesign } from '@ai-cad/shared';
 import { TextilePreview } from './textile-preview';
+import { DxfCanvas } from './dxf-viewer';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api';
 const example =
@@ -21,6 +22,13 @@ export function TextileStudio() {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [view, setView] = useState<'flat' | 'mockup'>('flat');
+  const [dxfUrl, setDxfUrl] = useState('');
+  useEffect(
+    () => () => {
+      if (dxfUrl) URL.revokeObjectURL(dxfUrl);
+    },
+    [dxfUrl],
+  );
   const selected = design?.products[selectedIndex];
   async function generate(isRevision = false) {
     setBusy(true);
@@ -41,6 +49,7 @@ export function TextileStudio() {
         throw new Error(payload.error?.message ?? 'Design request failed.');
       const next = validateTextile(payload.data.design);
       setDesign(next);
+      setDxfUrl('');
       setSelectedIndex(Math.min(selectedIndex, Math.max(0, next.products.length - 1)));
       setMode(payload.data.mode);
       if (isRevision) setRevision('');
@@ -53,6 +62,7 @@ export function TextileStudio() {
   function edit(next: TextileDesign) {
     try {
       setDesign(validateTextile(next));
+      setDxfUrl('');
       setError('');
     } catch (e) {
       setError((e as Error).message);
@@ -70,6 +80,104 @@ export function TextileStudio() {
         new XMLSerializer().serializeToString(svg),
         'image/svg+xml',
       );
+  }
+  async function exportDxf() {
+    if (!design || !selected) return;
+    const svg = document.querySelectorAll<SVGSVGElement>('.textile-art-inner > svg')[selectedIndex];
+    if (!svg) {
+      setError('Flat vector artwork is unavailable.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`${api}/textiles/export/dxf`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          design,
+          productIndex: selectedIndex,
+          svg: new XMLSerializer().serializeToString(svg),
+        }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error?.message ?? 'DXF export failed.');
+      }
+      const blob = await response.blob();
+      if (blob.size < 1024) throw new Error('DXF export was empty.');
+      const url = URL.createObjectURL(blob);
+      setDxfUrl(url);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${selected.type}-artwork.dxf`;
+      a.click();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function exportDwg() {
+    if (!design || !selected) return;
+    if (
+      !window.confirm(
+        'Submit this DXF to Autodesk Automation to create a native DWG? This may consume Autodesk usage.',
+      )
+    )
+      return;
+    const svg = document.querySelectorAll<SVGSVGElement>('.textile-art-inner > svg')[selectedIndex];
+    if (!svg) {
+      setError('Flat vector artwork is unavailable.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`${api}/textiles/export/dwg`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          design,
+          productIndex: selectedIndex,
+          svg: new XMLSerializer().serializeToString(svg),
+          approved: true,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.success)
+        throw new Error(payload.error?.message ?? 'DWG conversion failed.');
+      const id = payload.data.jobId as string;
+      let status = 'pending';
+      for (let i = 0; i < 90; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const check = await fetch(`${api}/textiles/export/dwg/${encodeURIComponent(id)}`);
+        const result = await check.json();
+        if (!check.ok || !result.success)
+          throw new Error(result.error?.message ?? 'DWG job status failed.');
+        status = result.data.status;
+        if (status === 'success' || status.startsWith('failed')) break;
+      }
+      if (status !== 'success')
+        throw new Error(`Autodesk conversion did not complete successfully (${status}).`);
+      const result = await fetch(`${api}/textiles/export/dwg/${encodeURIComponent(id)}/download`);
+      if (!result.ok) {
+        const payload = await result.json().catch(() => null);
+        throw new Error(payload?.error?.message ?? 'DWG download failed.');
+      }
+      const blob = await result.blob();
+      if (blob.size < 1024) throw new Error('DWG download was empty.');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${selected.type}-artwork.dwg`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
   async function downloadPng() {
     const svg = document.querySelectorAll<SVGSVGElement>('.textile-art-inner > svg')[selectedIndex];
@@ -291,6 +399,7 @@ export function TextileStudio() {
                   value={selectedIndex}
                   onChange={(e) => {
                     setSelectedIndex(Number(e.target.value));
+                    setDxfUrl('');
                     setPan({ x: 0, y: 0 });
                     setZoom(1);
                   }}
@@ -488,9 +597,20 @@ export function TextileStudio() {
                     <button onClick={downloadJson}>↓ JSON</button>
                     <button onClick={downloadSvg}>↓ SVG</button>
                     <button onClick={downloadPng}>↓ PNG</button>
+                    <button onClick={exportDxf} disabled={busy}>
+                      ↓ DXF
+                    </button>
+                    <button onClick={exportDwg} disabled={busy}>
+                      ↓ DWG
+                    </button>
                     <button onClick={() => window.print()}>Print / PDF</button>
                   </div>
                 </div>
+                {dxfUrl && (
+                  <div className="textile-cad-preview">
+                    <DxfCanvas sourceUrl={dxfUrl} version={selectedIndex} />
+                  </div>
+                )}
                 <div className="textile-viewbar">
                   <div>
                     <button
@@ -541,7 +661,10 @@ export function TextileStudio() {
                     >
                       <div
                         className="textile-art"
-                        onClick={() => setSelectedIndex(i)}
+                        onClick={() => {
+                          setSelectedIndex(i);
+                          setDxfUrl('');
+                        }}
                         onPointerDown={(e) => {
                           if (i !== selectedIndex) return;
                           e.currentTarget.setPointerCapture(e.pointerId);

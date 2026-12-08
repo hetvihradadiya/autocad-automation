@@ -22,6 +22,7 @@ export const envSchema = z.object({
   APS_NICKNAME: z.string().default(''),
   APS_ENGINE_ID: z.string().default(''),
   APS_ACTIVITY_ID: z.string().default(''),
+  APS_TEXTILE_ACTIVITY_ID: z.string().default(''),
   APS_INPUT_TEMPLATE_PATH: z.string().default(''),
   CAD_MODE: z.enum(['mock', 'live']).default('mock'),
   APS_MAX_LIVE_JOBS: z.coerce.number().int().min(1).default(1),

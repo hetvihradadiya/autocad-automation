@@ -23,7 +23,7 @@ export function createApp(env: AppEnv = readEnv(), store = new CadStore()) {
   app.use(requestId);
   app.use(helmet());
   app.use(cors({ origin: env.FRONTEND_URL }));
-  app.use('/api/textiles', express.json({ limit: '1mb' }));
+  app.use('/api/textiles', express.json({ limit: '4mb' }));
   app.use(express.json({ limit: '32kb' }));
 
   app.use('/api/health', healthRoutes(env));
