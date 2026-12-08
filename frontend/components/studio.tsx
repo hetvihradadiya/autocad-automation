@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import type { Analysis, Geometry, Parameters } from '@ai-cad/shared';
 import type { SystemStatus } from '@/lib/api';
 import { GeometryPreview } from './geometry-preview';
@@ -242,6 +243,9 @@ export function Studio({ system }: { system: SystemStatus }) {
       <header className="flex flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-5 py-3 sm:px-8">
         <strong className="text-base tracking-tight">AI CAD Studio</strong>
         <nav className="ml-auto flex items-center gap-3 text-xs">
+          <Link href="/textiles" className="border border-slate-300 px-3 py-2 font-semibold">
+            Textile atelier ↗
+          </Link>
           <button
             onClick={() => {
               setDesign(null);
