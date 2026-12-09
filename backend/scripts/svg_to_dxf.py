@@ -6,8 +6,10 @@ scripts, images, or fonts are loaded.
 import argparse
 import json
 import math
+from pathlib import Path
 import re
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 import ezdxf
@@ -17,7 +19,7 @@ from shapely.affinity import affine_transform
 from shapely.geometry import LineString, Polygon, box
 from svgpathtools import parse_path
 
-NUMBER = r"[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?"
+NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 TRANSFORM = re.compile(r"(matrix|translate|scale|rotate)\s*\(([^)]*)\)")
 ALLOWED = {'svg', 'g', 'defs', 'pattern', 'rect', 'circle', 'ellipse', 'polygon', 'path'}
 IDENTITY = (1., 0., 0., 1., 0., 0.)
@@ -73,9 +75,8 @@ def colour(value):
         value = '#' + ''.join(c * 2 for c in value[1:])
     if re.fullmatch(r'#[0-9a-fA-F]{6}', value):
         return int(value[1:], 16)
-    rgb_match = re.fullmatch(r'rgba?\(\s*([^)]+)\s*\)', value)
-    if rgb_match:
-        parts = [p.strip() for p in rgb_match.group(1).split(',')]
+    if (value.startswith('rgb(') or value.startswith('rgba(')) and value.endswith(')'):
+        parts = [p.strip() for p in value[value.index('(') + 1:-1].split(',')]
         if len(parts) in (3, 4):
             if len(parts) == 4 and float(parts[3]) <= 0:
                 return None
@@ -162,7 +163,15 @@ def main():
     args = parser.parse_args()
     if args.width <= 0 or args.height <= 0:
         raise ValueError('Invalid product dimensions')
-    data = open(args.input, 'rb').read()
+    workspace = Path(args.input).parent.resolve()
+    temporary_root = Path(tempfile.gettempdir()).resolve()
+    input_path = Path(args.input).resolve()
+    output_path = Path(args.output).resolve()
+    if (workspace.parent != temporary_root or not workspace.name.startswith('textile-cad-')
+            or input_path != workspace / 'artwork.svg'
+            or output_path != workspace / 'artwork.dxf'):
+        raise ValueError('SVG conversion paths must use the textile CAD temporary workspace')
+    data = input_path.read_bytes()
     if len(data) > 3_000_000 or b'<!DOCTYPE' in data.upper() or b'<!ENTITY' in data.upper():
         raise ValueError('Unsafe or oversized SVG')
     root = ET.fromstring(data)
@@ -350,8 +359,8 @@ def main():
         vp.dxf.center = (width / 2, height / 2)
         vp.dxf.height = height * 1.05
         vp.dxf.aspect_ratio = width / height
-    doc.saveas(args.output)
-    check = ezdxf.readfile(args.output)
+    doc.saveas(output_path)
+    check = ezdxf.readfile(output_path)
     audit = check.audit()
     if audit.has_errors or len(check.modelspace()) == 0:
         raise ValueError('DXF audit failed or drawing is empty')

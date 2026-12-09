@@ -52,7 +52,7 @@ export function variations(source: TextileDesign, count: number): TextileDesign[
   return Array.from({ length: count }, (_, i) => {
     const design = structuredClone(source);
     design.palette = source.palette.map((hex) => {
-      const rgb = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
+      const rgb = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
       const angle = ((i + 1) * 2 * Math.PI) / (count + 1);
       const c = Math.cos(angle),
         s = Math.sin(angle);

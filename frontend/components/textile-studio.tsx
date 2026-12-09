@@ -635,7 +635,9 @@ export function TextileStudio() {
                           : `textile-product textile-cushion ${i === selectedIndex ? 'selected' : ''}`
                       }
                     >
-                      <div
+                      <button
+                        type="button"
+                        aria-label={`Select ${product.type.replace('_', ' ')} artwork`}
                         className="textile-art"
                         onClick={() => {
                           setSelectedIndex(i);
@@ -662,7 +664,7 @@ export function TextileStudio() {
                         >
                           <TextilePreview design={design} product={product} index={i} />
                         </div>
-                      </div>
+                      </button>
                       <div className="textile-product-caption">
                         <strong>{product.type.replace('_', ' ')}</strong>
                         <span>

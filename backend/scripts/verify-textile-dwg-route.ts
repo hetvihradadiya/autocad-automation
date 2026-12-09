@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
+import { fixturePath } from './fixture-path.js';
 
 const fixture = process.argv[2];
 if (!fixture) throw new Error('Pass a textile CAD request fixture JSON path.');
-const payload = JSON.parse(await readFile(fixture, 'utf8'));
+const payload = JSON.parse(await readFile(await fixturePath(fixture, '.json'), 'utf8'));
 const response = await request(createApp(parseEnv({ GEMINI_MODE: 'mock', CAD_MODE: 'mock' })))
   .post('/api/textiles/export/dwg')
   .send(payload)
