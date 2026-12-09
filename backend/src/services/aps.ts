@@ -173,7 +173,7 @@ export class ApsService {
           Accept: 'application/json',
         },
         body,
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(30000),
       });
     } catch (error) {
       throw this.mapError(error, 'authentication');

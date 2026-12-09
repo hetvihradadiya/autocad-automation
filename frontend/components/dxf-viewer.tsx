@@ -3,7 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import type { LayerInfo } from 'dxf-viewer';
 import { Color } from 'three';
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api';
-export function DxfCanvas({ designId, version }: { designId: string; version: number }) {
+export function DxfCanvas({
+  designId,
+  version,
+  sourceUrl,
+}: {
+  designId?: string;
+  version: number;
+  sourceUrl?: string;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const viewer = useRef<import('dxf-viewer').DxfViewer | null>(null);
   const [layers, setLayers] = useState<LayerInfo[]>([]),
@@ -18,10 +26,12 @@ export function DxfCanvas({ designId, version }: { designId: string; version: nu
       try {
         const { DxfViewer } = await import('dxf-viewer');
         if (!active) return;
-        const r = await fetch(`${api}/designs/${designId}/download/dxf`);
-        if (!r.ok) throw new Error('DXF download is unavailable.');
-        const blob = await r.blob();
-        blobUrl = URL.createObjectURL(blob);
+        if (sourceUrl) blobUrl = sourceUrl;
+        else {
+          const r = await fetch(`${api}/designs/${designId}/download/dxf`);
+          if (!r.ok) throw new Error('DXF download is unavailable.');
+          blobUrl = URL.createObjectURL(await r.blob());
+        }
         const v = new DxfViewer(node, {
           autoResize: true,
           clearColor: new Color(0x17232b),
@@ -44,9 +54,9 @@ export function DxfCanvas({ designId, version }: { designId: string; version: nu
       active = false;
       viewer.current?.Destroy();
       viewer.current = null;
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      if (blobUrl && !sourceUrl) URL.revokeObjectURL(blobUrl);
     };
-  }, [designId, version]);
+  }, [designId, sourceUrl, version]);
   function fit(v = viewer.current) {
     if (!v) return;
     const b = v.GetBounds();

@@ -23,3 +23,4 @@ export type ApiFailure = {
   requestId: string;
 };
 export * from './cad.js';
+export * from './textile.js';
