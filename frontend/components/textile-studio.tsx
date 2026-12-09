@@ -120,12 +120,6 @@ export function TextileStudio() {
   }
   async function exportDwg() {
     if (!design || !selected) return;
-    if (
-      !window.confirm(
-        'Submit this DXF to Autodesk Automation to create a native DWG? This may consume Autodesk usage.',
-      )
-    )
-      return;
     const svg = document.querySelectorAll<SVGSVGElement>('.textile-art-inner > svg')[selectedIndex];
     if (!svg) {
       setError('Flat vector artwork is unavailable.');
@@ -141,31 +135,13 @@ export function TextileStudio() {
           design,
           productIndex: selectedIndex,
           svg: new XMLSerializer().serializeToString(svg),
-          approved: true,
         }),
       });
-      const payload = await response.json();
-      if (!response.ok || !payload.success)
-        throw new Error(payload.error?.message ?? 'DWG conversion failed.');
-      const id = payload.data.jobId as string;
-      let status = 'pending';
-      for (let i = 0; i < 90; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        const check = await fetch(`${api}/textiles/export/dwg/${encodeURIComponent(id)}`);
-        const result = await check.json();
-        if (!check.ok || !result.success)
-          throw new Error(result.error?.message ?? 'DWG job status failed.');
-        status = result.data.status;
-        if (status === 'success' || status.startsWith('failed')) break;
-      }
-      if (status !== 'success')
-        throw new Error(`Autodesk conversion did not complete successfully (${status}).`);
-      const result = await fetch(`${api}/textiles/export/dwg/${encodeURIComponent(id)}/download`);
-      if (!result.ok) {
-        const payload = await result.json().catch(() => null);
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
         throw new Error(payload?.error?.message ?? 'DWG download failed.');
       }
-      const blob = await result.blob();
+      const blob = await response.blob();
       if (blob.size < 1024) throw new Error('DWG download was empty.');
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

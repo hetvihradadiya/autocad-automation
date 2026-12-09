@@ -26,6 +26,7 @@ for (let i = 0; i < prompts.length; i++) {
     const dxf = await textileDxf(design, j, svg);
     const prefix = `/tmp/textile-cad-${i + 1}-${j + 1}`;
     await writeFile(`${prefix}.svg`, svg);
+    await writeFile(`${prefix}.json`, JSON.stringify({ design, productIndex: j, svg }));
     await writeFile(`${prefix}.dxf`, dxf);
     console.log(
       `${prefix}: ${dxf.length} bytes, ${product.width}x${product.height} ${design.units}`,

@@ -1,4 +1,5 @@
 import express from 'express';
+import { inspirationRoutes } from './modules/inspiration/routes.js';
 import cors from 'cors';
 import helmet from 'helmet';
 import type { AppEnv } from './config/env.js';
@@ -23,6 +24,7 @@ export function createApp(env: AppEnv = readEnv(), store = new CadStore()) {
   app.use(requestId);
   app.use(helmet());
   app.use(cors({ origin: env.FRONTEND_URL }));
+  app.use('/api/inspiration', express.json({ limit: '4mb' }), inspirationRoutes(env));
   app.use('/api/textiles', express.json({ limit: '4mb' }));
   app.use(express.json({ limit: '32kb' }));
 

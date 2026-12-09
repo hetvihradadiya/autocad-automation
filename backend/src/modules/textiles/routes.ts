@@ -4,7 +4,7 @@ import { textileSchema } from '@ai-cad/shared';
 import type { AppEnv } from '../../config/env.js';
 import { generateTextile } from '../../services/textile.js';
 import { textileDxf } from '../../services/textile-cad.js';
-import { TextileDwg } from '../../services/textile-dwg.js';
+import { textileDwg } from '../../services/textile-dwg.js';
 import { AppError } from '../../utils/errors.js';
 import { sendSuccess } from '../../utils/response.js';
 
@@ -25,7 +25,6 @@ const exportSchema = z
   .strict();
 export function textileRoutes(env: AppEnv): Router {
   const router = Router();
-  const dwg = new TextileDwg(env);
   router.post('/export/dxf', async (req, res) => {
     const parsed = exportSchema.safeParse(req.body);
     if (!parsed.success)
@@ -36,22 +35,11 @@ export function textileRoutes(env: AppEnv): Router {
     res.send(dxf);
   });
   router.post('/export/dwg', async (req, res) => {
-    const parsed = exportSchema.extend({ approved: z.literal(true) }).safeParse(req.body);
+    const parsed = exportSchema.safeParse(req.body);
     if (!parsed.success)
-      throw new AppError(
-        400,
-        'INVALID_REQUEST',
-        'Valid textile artwork and live conversion confirmation are required.',
-      );
+      throw new AppError(400, 'INVALID_REQUEST', 'Valid textile artwork is required.');
     const dxf = await textileDxf(parsed.data.design, parsed.data.productIndex, parsed.data.svg);
-    const jobId = await dwg.submit(dxf, parsed.data.approved);
-    sendSuccess(res, { jobId });
-  });
-  router.get('/export/dwg/:jobId', async (req, res) => {
-    sendSuccess(res, { status: await dwg.status(String(req.params.jobId)) });
-  });
-  router.get('/export/dwg/:jobId/download', async (req, res) => {
-    const data = await dwg.download(String(req.params.jobId));
+    const data = await textileDwg(dxf);
     res.setHeader('Content-Type', 'application/acad');
     res.setHeader('Content-Disposition', 'attachment; filename="textile-artwork.dwg"');
     res.send(data);

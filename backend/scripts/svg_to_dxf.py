@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 
 import ezdxf
 from ezdxf import bbox
+from ezdxf.colors import DXF_DEFAULT_COLORS
 from shapely.affinity import affine_transform
 from shapely.geometry import LineString, Polygon, box
 from svgpathtools import parse_path
@@ -63,13 +64,50 @@ def transform(value):
 def colour(value):
     if not value or value == 'none':
         return None
+    if value.startswith('url(#') and value.endswith(')'):
+        return None
     if value.startswith('url('):
         raise ValueError('Unsupported SVG paint server; raster or gradient artwork requires vectorization')
+    value = value.strip()
     if re.fullmatch(r'#[0-9a-fA-F]{3}', value):
         value = '#' + ''.join(c * 2 for c in value[1:])
     if re.fullmatch(r'#[0-9a-fA-F]{6}', value):
         return int(value[1:], 16)
+    rgb_match = re.fullmatch(r'rgba?\(\s*([^)]+)\s*\)', value)
+    if rgb_match:
+        parts = [p.strip() for p in rgb_match.group(1).split(',')]
+        if len(parts) in (3, 4):
+            if len(parts) == 4 and float(parts[3]) <= 0:
+                return None
+            r, g, b = (max(0, min(255, round(float(c)))) for c in parts[:3])
+            return (r << 16) | (g << 8) | b
     raise ValueError('Unsupported SVG colour: ' + value[:40])
+
+
+_ACI_CACHE = {}
+
+
+def nearest_aci(rgb24):
+    """Map 24-bit RGB to the closest non-BYLAYER/non-BYBLOCK AutoCAD ACI (1..255)."""
+    cached = _ACI_CACHE.get(rgb24)
+    if cached is not None:
+        return cached
+    r, g, b = (rgb24 >> 16) & 255, (rgb24 >> 8) & 255, rgb24 & 255
+    chroma = max(r, g, b) - min(r, g, b)
+    best_index, best_dist = 255, 10**12
+    for idx in range(1, 256):
+        if idx == 7:
+            continue
+        c = DXF_DEFAULT_COLORS[idx]
+        cr, cg, cb = (c >> 16) & 255, (c >> 8) & 255, c & 255
+        dist = (r - cr) ** 2 + (g - cg) ** 2 + (b - cb) ** 2
+        if chroma > 12:
+            dist += ((r - g) - (cr - cg)) ** 2 + ((g - b) - (cg - cb)) ** 2 + ((b - r) - (cb - cr)) ** 2
+        if dist < best_dist:
+            best_dist = dist
+            best_index = idx
+    _ACI_CACHE[rgb24] = best_index
+    return best_index
 
 
 def geometry(node):
@@ -146,7 +184,13 @@ def main():
             -view[0]*width/view[2], height+view[1]*height/view[3])
     patterns = {n.get('id'): n for n in nodes if tag(n) == 'pattern' and n.get('id')}
     doc = ezdxf.new('R2013', setup=True)
+    doc.units = ezdxf.units.MM
     doc.header['$INSUNITS'] = 4
+    doc.header['$MEASUREMENT'] = 1
+    doc.header['$LUNITS'] = 2
+    doc.header['$LUPREC'] = 4
+    doc.header['$FILLMODE'] = 1
+    doc.header['$LWDISPLAY'] = 1
     model = doc.modelspace()
     stats = {'fills': 0, 'strokes': 0, 'blocks': 0}
     layer_names = {}
@@ -164,16 +208,26 @@ def main():
         shape = shape.intersection(clip) if clip is not None else shape
         for part in components(shape):
             if fill is not None and isinstance(part, Polygon) and part.area > 1e-5:
-                hatch = target.add_hatch(color=7, dxfattribs={'layer': layer_name, 'true_color': fill})
-                hatch.paths.add_polyline_path(list(part.exterior.coords)[:-1], is_closed=True)
+                hatch = target.add_hatch(color=nearest_aci(fill), dxfattribs={'layer': layer_name, 'true_color': fill})
+                hatch.paths.add_polyline_path(
+                    list(part.exterior.coords)[:-1],
+                    is_closed=True,
+                    flags=ezdxf.const.BOUNDARY_PATH_EXTERNAL,
+                )
                 for ring in part.interiors:
-                    hatch.paths.add_polyline_path(list(ring.coords)[:-1], is_closed=True)
+                    hatch.paths.add_polyline_path(
+                        list(ring.coords)[:-1],
+                        is_closed=True,
+                        flags=ezdxf.const.BOUNDARY_PATH_DEFAULT,
+                    )
                 stats['fills'] += 1
             if stroke is not None:
                 coords = list(part.exterior.coords) if isinstance(part, Polygon) else list(part.coords)
                 if len(coords) > 1:
                     target.add_lwpolyline(coords, close=isinstance(part, Polygon),
-                                          dxfattribs={'layer': layer_name, 'true_color': stroke,
+                                          dxfattribs={'layer': layer_name,
+                                                      'color': nearest_aci(stroke),
+                                                      'true_color': stroke,
                                                       'const_width': max(0.05, stroke_width)})
                     stats['strokes'] += 1
 
@@ -270,6 +324,8 @@ def main():
                             continue
                         for child in pattern:
                             walk(child, tile_matrix, None, None, current_layer, tile_clip, depth+1, target=target)
+                if stroke is not None:
+                    emit(shape, None, stroke, layer(current_layer), stroke_width, target=target, clip=clip)
             return
         for shape in shapes:
             if isinstance(shape, LineString) and fill is not None and len(shape.coords) >= 3:
@@ -281,8 +337,19 @@ def main():
     walk(root, base)
     if stats['fills'] + stats['strokes'] == 0:
         raise ValueError('Artwork contains no exportable vector geometry')
+    model.dxf.limmin = (0, 0)
+    model.dxf.limmax = (width, height)
+    model.dxf.extmin = (0, 0, 0)
+    model.dxf.extmax = (width, height, 0)
+    doc.header['$LIMMIN'] = (0, 0)
+    doc.header['$LIMMAX'] = (width, height)
     doc.header['$EXTMIN'] = (0, 0, 0)
     doc.header['$EXTMAX'] = (width, height, 0)
+    if '*Active' in doc.viewports:
+        vp = doc.viewports.get('*Active')[0]
+        vp.dxf.center = (width / 2, height / 2)
+        vp.dxf.height = height * 1.05
+        vp.dxf.aspect_ratio = width / height
     doc.saveas(args.output)
     check = ezdxf.readfile(args.output)
     audit = check.audit()

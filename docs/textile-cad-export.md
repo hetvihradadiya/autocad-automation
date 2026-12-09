@@ -1,6 +1,6 @@
 # Textile CAD export
 
-The textile editor serializes the selected product's rendered SVG. The backend validates the design JSON and converts that same SVG to a physical-size DXF with ezdxf. A second export sends the validated DXF to a dedicated Autodesk Automation Activity, which opens it in AutoCAD and saves native DWG. Gemini is not called for either export.
+The textile editor serializes the selected product's rendered SVG. The backend validates the design JSON and converts that same SVG to a physical-size DXF with ezdxf. LibreDWG converts this validated DXF to native DWG locally. Gemini and Autodesk are not called for file conversion.
 
 ## Local setup
 
@@ -17,9 +17,9 @@ Set `TEXTILE_PYTHON` to another Python executable if the virtual environment is 
 
 ## Native DWG
 
-Set the existing APS credentials, `APS_BUCKET_KEY`, `CAD_MODE=live`, and `APS_ALLOW_LIVE_GENERATION=true`. On first use, the backend creates a script-only `TextileDxfToDwg` Activity, or uses `APS_TEXTILE_ACTIVITY_ID` if provided. The dedicated Activity accepts `InputDxf` and `Script` and writes `OutputDwg` as `textile.dwg`. The user must confirm the billable conversion in the browser. The backend only returns a DWG after APS reports success and the downloaded file has a native `AC10` header and at least 1024 bytes. No Model Derivative translation or Gemini call is involved.
+Install LibreDWG's `dxf2dwg` and `dwg2dxf` executables and make both available on `PATH` (or in `~/.local/bin`, `/usr/local/bin`, `/usr/bin`, or `/opt/libredwg/bin`). If they are installed elsewhere, set `LIBREDWG_BIN_DIR` to the directory containing both. The backend runs `dxf2dwg --as r2018 -o artwork.dwg source.dxf`, then converts the DWG back to DXF with `dwg2dxf` for validation. It rejects output that lacks a native `AC10` header, has too few vector entities, loses all HATCH or INSERT entities, or changes the drawing bounds materially. A failed conversion returns an error instead of an empty file. No APS credentials or paid job are needed for textile DWG export. The existing APS integration for other CAD workflows remains separate.
 
-Job state is held in memory for up to one hour. Keep the server running while the browser polls and downloads the DWG.
+The download request runs conversion synchronously and returns the verified DWG bytes. Large designs can take longer to convert; the conversion command has a 90-second timeout.
 
 ## Verification
 
@@ -30,4 +30,4 @@ Job state is held in memory for up to one hour. Keep the server running while th
 ./.venv/bin/python backend/scripts/compare-textile-cad.py /tmp/textile-cad-1-1.svg
 ```
 
-The fixture script renders mandala, concentric, checkerboard, patchwork, illustration, floral, and cushion examples; it exports DXF and reopens each file with ezdxf. `render-textile-dxf.py` renders CAD entities to SVG for comparison. To test one live Autodesk conversion with valid credentials and explicit approval, run `./node_modules/.bin/tsx backend/scripts/verify-textile-dwg.ts /tmp/textile-cad-3-1.dxf`. Generated CAD fixtures remain in `/tmp` and must not be committed.
+The fixture script renders mandala, concentric, checkerboard, patchwork, illustration, floral, and cushion examples; it exports DXF and reopens each file with ezdxf. `render-textile-dxf.py` renders CAD entities to SVG for comparison. When LibreDWG is installed, run `./node_modules/.bin/tsx backend/scripts/verify-textile-dwg.ts /tmp/textile-cad-3-1.dxf` to test local DWG conversion and round-trip checks. Generated CAD fixtures remain in `/tmp` and must not be committed.
