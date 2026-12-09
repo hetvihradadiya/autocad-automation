@@ -341,6 +341,10 @@ body {
   width: min(34%, 240px);
 }
 .textile-art {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
   background: #fff;
   box-shadow: 3px 7px 18px #273b2d30;
   line-height: 0;

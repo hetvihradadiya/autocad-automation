@@ -132,6 +132,7 @@ export default function InspirationPage() {
             artwork with color and layout variations.
           </p>
           <button
+            type="submit"
             className="rounded bg-slate-900 px-5 py-3 text-white disabled:opacity-50"
             disabled={busy || !file}
           >
